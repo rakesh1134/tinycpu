@@ -1,8 +1,11 @@
+use core::panic;
+
 struct CPU {
     current_operation: u16,
     registers: [u8; 16],
     memory: [u16; 256],
     program_counter: usize,
+    call_stack: Vec<usize>,
 }
 
 impl CPU {
@@ -38,6 +41,24 @@ impl CPU {
                 self.program_counter = (self.current_operation & 0x0FFF) as usize;
                 true
             }
+            3 => {
+                //CALL
+                self.call_stack.push(self.program_counter);
+                self.program_counter = (self.current_operation & 0x0FFF) as usize;
+                true
+            }
+            4 => {
+                match self.call_stack.pop() {
+                    Some(v) => {
+                        self.program_counter = v;
+                    }
+                    None => {
+                        println!("Error: RET with empty call stack");
+                        return false;
+                    }
+                }
+                true
+            }
             0xF => {
                 //println!("HALT");
                 return false;
@@ -60,15 +81,11 @@ fn main() {
         registers: [0; 16],
         memory: [0; 256],
         program_counter: 0,
+        call_stack: Vec::new(),
     };
 
-    // R2 = 30, R3 = 50, R4 = 80
-
-    cpu.memory[0] = 0x0012;
-    cpu.memory[1] = 0x2004;
-    cpu.memory[2] = 0x0213;
-    cpu.memory[3] = 0x0324;
-    cpu.memory[4] = 0xF000;
+    // Main program
+    cpu.memory[0] = 0x4000;
 
     cpu.registers[0] = 10;
     cpu.registers[1] = 20;
@@ -83,5 +100,66 @@ fn main() {
     println!("R2 {}", cpu.registers[2]);
     println!("R3 {}", cpu.registers[3]);
     println!("R4 {}", cpu.registers[4]);
-    println!("R5 {}", cpu.registers[5]);
+    //println!("R5 {}", cpu.registers[5]);
+
+    println!("{}", cpu.call_stack.len());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_add() {
+        let mut cpu = CPU {
+            current_operation: 0x0012,
+            registers: [0; 16],
+            memory: [0; 256],
+            program_counter: 0,
+            call_stack: Vec::new(),
+        };
+
+        cpu.registers[0] = 10;
+        cpu.registers[1] = 20;
+
+        cpu.execute();
+
+        assert_eq!(cpu.registers[2], 30);
+    }
+
+    #[test]
+    fn test_add_overflow() {
+        let mut cpu = CPU {
+            current_operation: 0x0012,
+            registers: [0; 16],
+            memory: [0; 256],
+            program_counter: 0,
+            call_stack: Vec::new(),
+        };
+
+        cpu.registers[0] = 200;
+        cpu.registers[1] = 100;
+
+        cpu.execute();
+
+        assert_eq!(cpu.registers[2], 44);
+    }
+
+    #[test]
+    fn test_mul() {
+        let mut cpu = CPU {
+            current_operation: 0x1012,
+            registers: [0; 16],
+            memory: [0; 256],
+            program_counter: 0,
+            call_stack: Vec::new(),
+        };
+
+        cpu.registers[0] = 10;
+        cpu.registers[1] = 20;
+
+        cpu.execute();
+
+        assert_eq!(cpu.registers[2], 200);
+    }
 }
